@@ -1,0 +1,19 @@
+name: Board status test
+
+on:
+  pull_request:
+    paths: ["board-status/**", ".github/workflows/board-status-test.yml"]
+  push:
+    branches: [main]
+    paths: ["board-status/**", ".github/workflows/board-status-test.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 board-status/test_status.py

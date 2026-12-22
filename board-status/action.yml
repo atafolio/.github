@@ -1,0 +1,24 @@
+name: Board status
+description: Sets the Status of tickets on the Atafolio board from what happens to them
+
+inputs:
+  board-token:
+    description: Reads issues and writes the board
+    required: false
+  mode:
+    description: event (the ticket of this event) or all (every ticket, the safety net)
+    default: event
+  dry-run:
+    description: With mode all, only list the changes
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BOARD_TOKEN: ${{ inputs.board-token }}
+        REPO_TOKEN: ${{ github.token }}
+        MODE: ${{ inputs.mode }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: python3 "$GITHUB_ACTION_PATH/status.py" "$MODE"
