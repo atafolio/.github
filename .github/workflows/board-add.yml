@@ -1,0 +1,31 @@
+name: Board add
+
+# Puts a new issue on the Atafolio board (project 9) right away. The same file is in every repo of the organization.
+# What it misses, the Board collector in atafolio/ops adds later (.github/board/README.md there).
+
+on:
+  issues:
+    types: [opened, reopened]
+
+permissions: {}
+
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Add the issue to the board
+        env:
+          GH_TOKEN: ${{ secrets.BOARD_ADD_TOKEN }}
+          ISSUE_ID: ${{ github.event.issue.node_id }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::Repo secret BOARD_ADD_TOKEN is missing, the Board collector adds this issue later."
+            exit 0
+          fi
+          board=$(gh api graphql --jq .data.organization.projectV2.id -f query='
+            query { organization(login: "atafolio") { projectV2(number: 9) { id } } }')
+          gh api graphql --silent -f board="$board" -f issue="$ISSUE_ID" -f query='
+            mutation($board: ID!, $issue: ID!) {
+              addProjectV2ItemById(input: {projectId: $board, contentId: $issue}) { item { id } } }'
+          echo "on the board"
