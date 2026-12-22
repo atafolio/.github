@@ -1,0 +1,27 @@
+name: Epic
+description: A big topic split into sub-issues
+type: Epic
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal and why
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What belongs to it, and what does not
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: "Add the parts as sub-issues after creating the epic."
+  - type: markdown
+    attributes:
+      value: "Set Priority after creating the issue (mandatory). An epic needs no Effort, because its sub-issues carry it. Start date and Target date are optional."

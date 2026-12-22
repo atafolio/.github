@@ -1,0 +1,28 @@
+name: Decision
+description: An open decision with options
+title: "Decide: "
+type: Decision
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: What needs to be decided
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options with pros and cons
+      value: |
+        1.
+        2.
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Recommendation and reasoning
+  - type: markdown
+    attributes:
+      value: "Once decided, add the result and its reason as a comment, then close the issue."
+  - type: markdown
+    attributes:
+      value: "Set Priority and Effort after creating the issue (both mandatory). Start date and Target date are optional."

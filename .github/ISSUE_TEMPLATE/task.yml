@@ -1,0 +1,24 @@
+name: Task
+description: A concrete piece of work with a clear end
+type: Task
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What and why
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+    validations:
+      required: true
+  - type: input
+    id: touches
+    attributes:
+      label: Touches
+      description: Affected modules or files, if known
+  - type: markdown
+    attributes:
+      value: "Set Priority and Effort after creating the issue (both mandatory). Start date and Target date are optional."

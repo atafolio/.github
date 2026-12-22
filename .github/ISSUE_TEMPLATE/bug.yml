@@ -1,0 +1,29 @@
+name: Bug
+description: Something behaves wrongly or shows wrong data
+type: Bug
+body:
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens
+      description: Name the page, command or endpoint and an example. Never paste secrets or private content.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: touches
+    attributes:
+      label: Touches
+      description: Affected modules or files, if known
+  - type: markdown
+    attributes:
+      value: "Set Priority and Effort after creating the issue (both mandatory). Start date and Target date are optional."
