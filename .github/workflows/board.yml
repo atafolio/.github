@@ -6,6 +6,7 @@ name: Board
 on:
   schedule:
     - cron: "3-59/10 * * * *" # not on the full hour, GitHub is late then
+    - cron: "17 3 * * *" # once a day also keep-alive
   workflow_dispatch:
     inputs:
       dry_run:
@@ -40,7 +41,8 @@ jobs:
 
   keep-alive:
     # GitHub switches off the schedule of a public repo after 60 days without a commit; switching it on again should restart the count.
-    if: github.repository == 'atafolio/.github' && github.ref == 'refs/heads/main'
+    # Once a day only, because switching it on may also start the wait for the next run again.
+    if: github.repository == 'atafolio/.github' && github.event.schedule == '17 3 * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
