@@ -126,4 +126,55 @@ assert fire("pull_request", {"action": "edited", "pull_request": late[1], "chang
             [comment("Stopped: x", 5)], [late]) == ["In Progress"]
 s.BOARD_TOKEN = ""
 assert fire("issues", {"action": "opened", "issue": ISSUE}) == []
+
+# The scheduled run over all tickets.
+assert s.settled({"updated_at": at(5)}, card("Todo", 5)) and not s.settled({"updated_at": at(6)}, card("Todo", 5))
+assert not s.settled({"updated_at": at(1)}, card("Backlog", 9, 9)) and not s.settled({"updated_at": at(1)}, card(None))
+
+
+def sweep(items, comments, has_card, public=False, dry=False, broken=()):
+    """Runs over repo "secret-repo"; items: its issues, has_card: {number: card}. Gives (exit code, output, set, added)."""
+    done, put = [], []
+
+    def api(path, body=None, token=None):
+        name = path.split("?")[0]
+        if name.endswith("/repos"):
+            return [{"name": "secret-repo", "has_issues": True}, {"name": "old", "has_issues": True, "archived": True}]
+        if name.endswith("/comments"):
+            number = int(name.split("/")[-2])
+            if number in broken:
+                raise s.Refused(f"{name}: HTTP 404 secret answer")
+            return comments[number]
+        assert name == "repos/atafolio/secret-repo/issues", name
+        return items if "state=open" in path else []
+
+    def add(b, issue_id):
+        put.append(issue_id)
+        has_card[int(issue_id[1:])] = card("Backlog", 9, 9)
+
+    keep = s.api, s.board, s.cards, s.add_card, s.set_status, s.PUBLIC_LOG, s.BOARD_TOKEN
+    s.api, s.board = api, lambda: {"workflows": ["w"]}
+    s.cards = lambda q: [("secret-repo", n, c) for n, c in has_card.items()] if "is:open" in q else []
+    s.add_card, s.set_status, s.PUBLIC_LOG, s.BOARD_TOKEN = add, lambda b, c, to: done.append(to), public, "board"
+    os.environ["DRY_RUN"] = "true" if dry else ""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = s.run_all()
+    s.api, s.board, s.cards, s.add_card, s.set_status, s.PUBLIC_LOG, s.BOARD_TOKEN = keep
+    return code, out.getvalue(), done, put
+
+
+def issue(number, updated, comments=1):
+    return {"number": number, "node_id": f"I{number}", "state": "open", "comments": comments, "updated_at": at(updated)}
+
+
+two = [issue(1, 8), issue(2, 3)]
+said = {1: [comment("Waiting: the owner", 8)], 2: [comment("Claim: x", 3)]}
+code, text, done, put = sweep(two, said, {1: card("In Progress", 5)})
+assert (code, done, put) == (0, ["Waiting", "In Progress"], ["I2"]), "a new comment moves the card, a ticket without card gets one"
+assert "secret-repo#1: In Progress -> Waiting" in text
+code, text, done, put = sweep(two, said, {1: card("In Progress", 5)}, dry=True)
+assert (code, done, put) == (0, [], []) and "1 to add, 1 to change" in text
+code, text, done, put = sweep(two, said, {1: card("In Progress", 5), 2: card("Todo", 5)}, public=True, broken=(1,))
+assert (code, done, put) == (1, [], []) and "::error::HTTP 404" in text and "secret" not in text and "#" not in text
 print("ok")

@@ -1,0 +1,51 @@
+name: Board
+
+# Keeps the Status of the tickets of all repos on the Atafolio board (project 9) current and puts missing tickets on it.
+# Rules: board-status/README.md. This repo is public: the log holds numbers only, and nothing here may print a name.
+
+on:
+  schedule:
+    - cron: "3-59/10 * * * *" # not on the full hour, GitHub is late then
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only count what would change"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: board
+  cancel-in-progress: false
+
+jobs:
+  tickets:
+    # Only main's own code gets the token.
+    if: github.repository == 'atafolio/.github' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set the Status
+        env:
+          BOARD_TOKEN: ${{ secrets.BOARD_ADD_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+          PUBLIC_LOG: "true"
+        run: python3 board-status/status.py all
+
+  keep-alive:
+    # GitHub switches off the schedule of a public repo after 60 days without a commit; switching it on again should restart the count.
+    if: github.repository == 'atafolio/.github' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/board.yml/enable"

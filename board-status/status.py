@@ -2,7 +2,9 @@
 """Sets the Status of tickets on the Atafolio board from what happens to them. Rules: README.md here.
 
     status.py event   the ticket(s) of the GitHub event that started the workflow (GITHUB_EVENT_PATH)
-    status.py all     every ticket of every repo, the safety net; with DRY_RUN=true it only lists the changes
+    status.py all     every ticket of every repo, also one that has no card yet; with DRY_RUN=true it changes nothing
+
+With PUBLIC_LOG=true the output holds numbers only: no repository, no ticket, no answer of GitHub.
 
 BOARD_TOKEN reads issues and writes the board. REPO_TOKEN (event only) reads the pull requests of the own repo.
 Comment and pull request text is foreign input: it is only matched here, never handed to a shell.
@@ -20,6 +22,7 @@ import urllib.request
 
 ORG, BOARD = "atafolio", 9
 BOARD_TOKEN, REPO_TOKEN = os.environ.get("BOARD_TOKEN", ""), os.environ.get("REPO_TOKEN", "")
+PUBLIC_LOG = os.environ.get("PUBLIC_LOG", "") == "true"
 MEMBERS = ("OWNER", "MEMBER", "COLLABORATOR")
 WORDS = {"claim": "In Progress", "waiting": "Waiting", "stopped": "Todo"}
 SIGNAL = re.compile(r"\s*(claim|waiting|stopped):", re.I)
@@ -39,6 +42,17 @@ _Written by the Action Board status_"""
 
 class Refused(Exception):
     pass
+
+
+def detail(text):
+    """Prints what names a repository or a ticket, unless anybody can read the log."""
+    if not PUBLIC_LOG:
+        print(text)
+
+
+def problem(where, error):
+    kind = re.search(r"HTTP \d+|GraphQL", str(error))
+    print(f"::error::{kind[0] if kind else 'refused'}" if PUBLIC_LOG else f"::error::{where}: {error}")
 
 
 def api(path, body=None, token=None):
@@ -103,6 +117,16 @@ def signals(ticket, comments, pulls):
     return sorted(found)
 
 
+def by_board(card):
+    """Whether the board's own workflow set the Backlog when the card was made."""
+    return card["status"] == "Backlog" and card["updated"] - card["created"] <= AUTOMATIC
+
+
+def settled(issue, card):
+    """Whether nothing happened to the ticket since its Status was set, so that its comments need no reading."""
+    return bool(card["status"]) and not by_board(card) and when(issue["updated_at"]) <= card["updated"]
+
+
 def decide(is_open, found, card, live=False):
     """(status, reason) the card should get, or None to leave it. A Status set by hand after the last event stays;
     live means that the last event just happened."""
@@ -111,8 +135,7 @@ def decide(is_open, found, card, live=False):
         return None if now == "Done" else ("Done", "closed")
     last = found[-1] if found else None
     if last and now and not live:
-        by_board = now == "Backlog" and card["updated"] - card["created"] <= AUTOMATIC
-        if last[0] <= card["updated"] and not by_board:
+        if last[0] <= card["updated"] and not by_board(card):
             last = None
     if last:
         return None if last[1] == now else last[1:]
@@ -195,7 +218,7 @@ def run_event():
         api(f"repos/{ORG}/{repo}/issues/{event['pull_request']['number']}/comments", {"body": REMINDER}, REPO_TOKEN)
         print("no ticket named, reminder written")
     if not BOARD_TOKEN:
-        print("::warning::Repo secret BOARD_ADD_TOKEN is missing, the Board collector sets the Status later.")
+        print("no board token here, the scheduled run sets the Status")
         return 0
     tickets = event_tickets(name, event, repo)
     if not tickets:
@@ -236,7 +259,7 @@ def run_all():
         return 1
     dry = os.environ.get("DRY_RUN", "") == "true"
     b = board()
-    print("workflows of the board:", ", ".join(b["workflows"]))
+    detail(f"workflows of the board: {', '.join(b['workflows'])}")
     since = (dt.datetime.now(dt.timezone.utc) - RECENT).strftime("%Y-%m-%dT%H:%M:%SZ")
     issues, pulls, failed = {}, [], 0
     for repo in [r["name"] for r in pages(f"orgs/{ORG}/repos") if r.get("has_issues") and not r.get("archived")]:
@@ -247,30 +270,48 @@ def run_all():
                 elif i["state"] == "open":
                     issues[(repo.lower(), i["number"])] = i
         except Refused as e:
-            print(f"::error::{repo}: {e}")
+            problem(repo, e)
             failed += 1
     print(f"{len(issues)} open tickets, {len(pulls)} pull requests read")
-    changed = 0
-    work = [(r, n, c, True) for r, n, c in cards("is:issue is:open")] + \
+    changed = added = 0
+    opened = cards("is:issue is:open")
+    for r, number in sorted(set(issues) - {(r, n) for r, n, _ in opened}):
+        detail(f"{r}#{number}: no card yet")
+        added += 1
+        if not dry:
+            try:
+                add_card(b, issues[(r, number)]["node_id"])
+            except Refused as e:
+                problem(f"{r}#{number}", e)
+                failed += 1
+    if added and not dry:
+        time.sleep(10)  # the board's own "Item added -> Backlog" runs first, else it wins
+        opened = cards("is:issue is:open")
+    work = [(r, n, c, True) for r, n, c in opened] + \
            [(r, n, c, False) for r, n, c in cards("is:issue is:closed -status:Done")]
     for r, number, card, is_open in work:
         issue = issues.get((r, number))
         if is_open and issue is None:
             continue  # its repo could not be read, or it was closed a moment ago
         try:
-            comments = pages(f"repos/{ORG}/{r}/issues/{number}/comments") if is_open and issue["comments"] else []
+            read = is_open and issue["comments"] and not settled(issue, card)
+            comments = pages(f"repos/{ORG}/{r}/issues/{number}/comments") if read else []
             to = decide(is_open, signals((r, number), comments, pulls), card)
             if to:
-                print(f"{r}#{number}: {card['status']} -> {to[0]} ({to[1]})")
+                detail(f"{r}#{number}: {card['status']} -> {to[0]} ({to[1]})")
                 changed += 1
                 if not dry:
                     set_status(b, card, to[0])
         except Refused as e:
-            print(f"::error::{r}#{number}: {e}")
+            problem(f"{r}#{number}", e)
             failed += 1
-    print(f"{changed} {'to change' if dry else 'changed'}, {failed} failed")
+    print(f"{added} {'to add' if dry else 'added'}, {changed} {'to change' if dry else 'changed'}, {failed} failed")
     return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    sys.exit(run_all() if sys.argv[1:] == ["all"] else run_event())
+    try:
+        sys.exit(run_all() if sys.argv[1:] == ["all"] else run_event())
+    except Refused as e:
+        problem("stopped", e)
+        sys.exit(1)

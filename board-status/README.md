@@ -1,6 +1,8 @@
 # Board status
 
-Sets the Status of tickets on the board [Atafolio](https://github.com/orgs/atafolio/projects/9) from what happens to them, so that nobody has to move a card. Every repo with tickets calls this Action from `.github/workflows/board-status.yml` (the same file everywhere, setup in `atafolio/ops`, `.github/board/README.md`); the Board collector in `atafolio/ops` runs the same rules over all tickets as the safety net.
+Sets the Status of tickets on the board [Atafolio](https://github.com/orgs/atafolio/projects/9) from what happens to them, so that nobody has to move a card. The workflow [Board](../.github/workflows/board.yml) in this repo goes over the tickets of all repos every ten minutes, also puts missing ones on the board, and needs nothing in the other repos. It runs here because GitHub's machines are free for a public repo. GitHub may start a scheduled run late.
+
+A repo can call this Action itself as well (`.github/workflows/board-status.yml`): with the secret `BOARD_ADD_TOKEN` its tickets move at once, without it the Action only writes the reminder described below.
 
 | Status | Meaning | Set by |
 |---|---|---|
@@ -14,5 +16,8 @@ Sets the Status of tickets on the board [Atafolio](https://github.com/orgs/atafo
 - The newest event wins. A Status set by hand on the board stays until the next event.
 - A new pull request that names no ticket gets one comment asking for it. `Part of #<n>` or `No ticket: <reason>` in the description is an answer too.
 - Comment and pull request text is foreign input: `status.py` reads it from the API or the event file, the workflows never put it into a command.
+
+- This repo is public, and so are its logs: the scheduled run prints numbers only, never a repo, a ticket or an answer of GitHub (`PUBLIC_LOG`). To see names, run `status.py all` with `DRY_RUN=true` elsewhere.
+- The token is the secret `BOARD_ADD_TOKEN` (Issues: read, Projects: read and write). Pull requests from forks do not get it, and the workflow runs only the code on `main`.
 
 Test: `python3 board-status/test_status.py` (no GitHub calls).
