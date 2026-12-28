@@ -12,6 +12,7 @@ Standard library only, so the Action installs nothing.
 """
 
 import datetime as dt
+import http.client
 import json
 import os
 import re
@@ -51,7 +52,7 @@ def detail(text):
 
 
 def problem(where, error):
-    kind = re.search(r"HTTP \d+|GraphQL", str(error))
+    kind = re.search(r"HTTP \d+|GraphQL|no answer", str(error))
     print(f"::error::{kind[0] if kind else 'refused'}" if PUBLIC_LOG else f"::error::{where}: {error}")
 
 
@@ -60,11 +61,19 @@ def api(path, body=None, token=None):
         f"https://api.github.com/{path}", data=json.dumps(body).encode() if body is not None else None,
         headers={"Authorization": f"Bearer {token or BOARD_TOKEN}", "Accept": "application/vnd.github+json",
                  "Content-Type": "application/json", "User-Agent": "atafolio-board-status"})
-    try:
-        with urllib.request.urlopen(request, timeout=30) as r:
-            return json.loads(r.read().decode() or "null")
-    except urllib.error.HTTPError as e:
-        raise Refused(f"{path.split('?')[0]}: HTTP {e.code} {e.read().decode(errors='replace')[:300]}") from None
+    # Everything but a written comment can be asked again: the board's own changes set the same value a second time.
+    tries = 3 if body is None or path == "graphql" else 1
+    for left in reversed(range(tries)):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as r:
+                return json.loads(r.read().decode() or "null")
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or not left:
+                raise Refused(f"{path.split('?')[0]}: HTTP {e.code} {e.read().decode(errors='replace')[:300]}") from None
+        except (OSError, http.client.HTTPException) as e:  # the connection broke, also in the middle of an answer
+            if not left:
+                raise Refused(f"{path.split('?')[0]}: no answer ({type(e).__name__})") from None
+        time.sleep(5)
 
 
 def gql(query, **variables):

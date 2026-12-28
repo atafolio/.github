@@ -66,6 +66,29 @@ assert to(True, [], card(None)) == "Backlog" and to(True, claim, card(None)) == 
 assert to(True, [], card("Done", 9)) == "Backlog" and to(True, claim, card("Done", 9)) == "Backlog"
 assert to(True, claim, card("Done", 1)) == "In Progress" and to(True, [], card("Todo")) is None
 
+# A broken connection is tried again, a comment is never written twice.
+class Answer(io.BytesIO):
+    def read(self, *a):
+        tried.append(1)
+        if len(tried) < 3:
+            raise s.http.client.IncompleteRead(b"")
+        return b"[1]"
+
+
+tried, real = [], s.urllib.request.urlopen
+s.time.sleep = lambda _: None
+s.urllib.request.urlopen = lambda *a, **k: Answer()
+assert s.api("repos/x") == [1] and len(tried) == 3
+for path, body in (("repos/x/comments", {}), ("repos/x", None)):
+    tried = []
+    s.urllib.request.urlopen = lambda *a, **k: (_ for _ in ()).throw(tried.append(1) or ConnectionResetError())
+    try:
+        s.api(path, body)
+        raise AssertionError("not refused")
+    except s.Refused as e:
+        assert "no answer" in str(e) and len(tried) == (1 if body is not None else 3)
+s.urllib.request.urlopen = real
+
 # An event from start to end.
 world = {}
 ISSUE = {"node_id": "I1", "number": 1, "state": "open", "comments": 1}
