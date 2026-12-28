@@ -7,7 +7,7 @@ Sets the Status of tickets on the board [Atafolio](https://github.com/orgs/atafo
 | Backlog | not planned yet | a new or reopened ticket |
 | Todo | ready to start | comment `Stopped: <where it stands>`; its pull request closed without a merge. Otherwise only the owner plans a ticket into Todo |
 | In Progress | claimed by one chat | comment `Claim: <branch>`; a pull request with `Closes #<n>` opened |
-| Waiting | waiting on customer, partner or third party | comment `Waiting: <for whom and what>`. Back with a new `Claim:` |
+| Waiting | waiting on the owner, a customer, partner or third party | comment `Waiting: <for whom and what>`, also when it is the owner. The claim stays valid; back with a new `Claim:` |
 | Done | merged or accepted | the ticket is closed (workflow of the board) |
 
 - The word stands at the start of the comment. Only comments and pull requests of members of the organization count.
