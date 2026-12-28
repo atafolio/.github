@@ -1,6 +1,6 @@
 # Board status
 
-Sets the Status of tickets on the board [Atafolio](https://github.com/orgs/atafolio/projects/9) from what happens to them, so that nobody has to move a card. The workflow [Board](../.github/workflows/board.yml) in this repo goes over the tickets of all repos every ten minutes, also puts missing ones on the board, and needs nothing in the other repos. It runs here because GitHub's machines are free for a public repo. GitHub may start a scheduled run late.
+Sets the Status of tickets on the board [Atafolio](https://github.com/orgs/atafolio/projects/9) from what happens to them, so that nobody has to move a card. The workflow [Board](../.github/workflows/board.yml) in this repo goes over the tickets of all repos every ten minutes, also puts missing ones on the board, and needs nothing in the other repos. It runs here because GitHub's machines are free for a public repo. Each run starts the next one after the wait timer of the environment `ten-minutes` (Settings, Environments), because GitHub starts scheduled runs hours late; the schedule only begins the chain again when it broke.
 
 A repo can call this Action itself as well (`.github/workflows/board-status.yml`): with the secret `BOARD_ADD_TOKEN` its tickets move at once, without it the Action only writes the reminder described below.
 

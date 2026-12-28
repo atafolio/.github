@@ -5,8 +5,9 @@ name: Board
 
 on:
   schedule:
-    - cron: "3-59/10 * * * *" # not on the full hour, GitHub is late then
-    - cron: "17 3 * * *" # once a day also keep-alive
+    # GitHub starts these hours late or not at all. Each run therefore starts the next one (job "next"); the schedule only
+    # begins the chain again when it broke.
+    - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -17,16 +18,15 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: board
-  cancel-in-progress: false
-
 jobs:
   tickets:
     # Only main's own code gets the token.
     if: github.repository == 'atafolio/.github' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    concurrency:
+      group: board
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -39,15 +39,33 @@ jobs:
           PUBLIC_LOG: "true"
         run: python3 board-status/status.py all
 
-  keep-alive:
-    # GitHub switches off the schedule of a public repo after 60 days without a commit; switching it on again should restart the count.
-    # Once a day only, because switching it on may also start the wait for the next run again.
-    if: github.repository == 'atafolio/.github' && github.event.schedule == '17 3 * * *'
+  next:
+    # The environment has a wait timer of 10 minutes and nothing else. While it waits, no machine is in use.
+    needs: tickets
+    if: always() && github.repository == 'atafolio/.github' && github.ref == 'refs/heads/main' && !inputs.dry_run
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    environment: ten-minutes
+    # A run started in between, by hand or by the schedule, takes over the chain: there is never more than one.
+    concurrency:
+      group: board-next
+      cancel-in-progress: true
     permissions:
       actions: write
     steps:
-      - env:
+      - name: Start the next run
+        env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/board.yml/enable"
+        run: |
+          # Without the timer (GitHub creates a missing environment without one) the runs would chase each other.
+          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          if [ $(( $(date +%s) - $(date -d "$started" +%s) )) -lt 480 ]; then
+            echo "::error::The environment ten-minutes has no wait timer (Settings, Environments)."
+            exit 1
+          fi
+          gh api --silent -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/board.yml/dispatches" -f ref=main
+          # GitHub switches off the schedule of a public repo after 60 days without a commit; switching it on again should
+          # restart the count. Only at night, because it may also delay the next scheduled run.
+          if [ "$(date -u +%H)" = 03 ]; then
+            gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/board.yml/enable"
+          fi
